@@ -508,6 +508,28 @@ static void test_absolute_path_escape(void)
 	CHECK(list_empty(&readers));
 }
 
+/* Repeated slashes count as one, ".." after them is still refused */
+static void test_repeated_slashes(void)
+{
+	char path[PATH_MAX];
+	char buf[1024];
+	size_t len;
+
+	rw_path(path, "slashes.bin");
+	write_file(path, "0123456789");
+
+	len = request(buf, OP_RRQ, "/readwrite//slashes.bin", "blksize", "512", NULL);
+	handle_rrq(buf, len, (struct sockaddr_qrtr *)&remote);
+	CHECK(!list_empty(&readers));
+	client_close_and_free(newest(&readers));
+	CHECK(list_empty(&readers));
+
+	len = request(buf, OP_WRQ, "/readwrite//..//x", "blksize", "512", NULL);
+	handle_wrq(buf, len, (struct sockaddr_qrtr *)&remote);
+	CHECK(list_empty(&writers));
+	CHECK(reply_opcode(last_peer, buf, sizeof(buf)) == OP_ERROR);
+}
+
 /* The client allocation was used without a NULL check */
 static void test_client_calloc_failure(void)
 {
@@ -1286,6 +1308,7 @@ static const struct {
 	{ "request_high_bytes", test_request_high_bytes },
 	{ "short_data_packet", test_short_data_packet },
 	{ "absolute_path_escape", test_absolute_path_escape },
+	{ "repeated_slashes", test_repeated_slashes },
 	{ "client_calloc_failure", test_client_calloc_failure },
 	{ "tsize_failure_closes_the_file", test_tsize_failure_closes_the_file },
 	{ "unlink", test_unlink },
